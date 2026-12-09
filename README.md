@@ -13,31 +13,35 @@ sample check).
 
 ## Approach
 
-Two measured variants, chosen per maze:
+The batch is parsed by byte offsets, so each maze stays one block of
+the original input and its newline bytes double as the wall column
+that keeps left/right steps from wrapping between rows. Two measured
+searches, chosen per maze by sampled wall density:
 
-- **Bit-parallel BFS (default).** The grid becomes one Python int, one
-  bit per cell, built by translating rows to `0`/`1` bytes and parsing
-  them as a binary number, with a wall column of padding on each side
-  so left/right shifts cannot wrap between rows. Each BFS layer is
-  `(f<<1)|(f>>1)|(f<<w)|(f>>w)` masked by the unvisited bits — a few
-  big-int operations in C per layer, however wide the frontier is.
-- **Flat padded BFS (dense corridors).** Perfect and serpentine mazes
-  have answers in the thousands and a frontier of a cell or two, so
+- **Bit-parallel BFS (default).** Translating the block to `0`/`1`
+  bytes and parsing it as a binary number gives one Python int, one
+  bit per cell. Each BFS layer is `(f<<1)|(f>>1)|(f<<w)|(f>>w)`
+  masked by the unvisited bits — a few big-int operations in C per
+  layer, however wide the frontier is. If the search is still going
+  after 256 layers with a narrow frontier (a long corridor the
+  density sample missed), the unvisited bits are converted back to a
+  flat grid and the search finishes cell by cell.
+- **Flat BFS (dense corridors).** Perfect and serpentine mazes have
+  answers in the thousands and a frontier of a cell or two, so
   thousands of big-int layers lose to walking cells directly. Mazes of
   at least 3,000 cells whose sampled wall density (two blocks of four
-  consecutive rows) is at least 46% use a layer BFS over a flat
-  wall-padded `bytearray` instead.
+  consecutive rows) is at least 46% use a layer BFS over the block as
+  a flat list grid, newline column turned to walls.
 
-## Measured locally (Python 3.12, this machine, best of repeats)
+## Measured locally (this machine, best of repeats, CPU time)
 
-- Kit practice test (40 mazes, 212,393 cells): hybrid ≈ 9.5 ms,
-  pure bit-parallel ≈ 9.4 ms, flat BFS ≈ 42 ms.
-- 20 synthetic serpentine 117×100 mazes (answer 5,957): hybrid
-  ≈ 63 ms vs pure bit-parallel ≈ 232 ms.
-- 15 synthetic perfect 119×119 mazes: hybrid ≈ 29 ms vs pure
-  bit-parallel ≈ 81 ms.
-- 10 open 120×120 mazes: hybrid ≈ 8.0 ms (bit-parallel path),
-  flat BFS ≈ 57 ms.
+Held-out synthetic sets shaped like the hidden families (open,
+random, dense, rooms, pocket, serpentine/spiral, perfect/braided,
+small, plus the kit practice and edge examples), V2 against the
+previous submitted version: ≈ 111.5 ms total against ≈ 126.4 ms
+(≈ 12% faster), winning or tying on nearly every family; kit
+practice test ≈ 8.6 ms.
 
 Answers were verified against the kit's three public examples and
-against a plain reference BFS on thousands of random small mazes.
+against a plain reference BFS on hundreds of random batches
+(including 2×120 / 120×2 shapes, no trailing newline, and CRLF).
